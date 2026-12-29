@@ -1,0 +1,118 @@
+name: Build CrabMusic iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build & Package CrabMusic IPA (by Crabking)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen & ldid
+        run: |
+          if ! command -v xcodegen &> /dev/null; then
+            brew install xcodegen
+          fi
+          if ! command -v ldid &> /dev/null; then
+            brew install ldid
+          fi
+          xcodegen --version
+          xcodebuild -version
+
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          xcodegen generate
+
+      - name: Compile Release iOS App
+        run: |
+          xcodebuild clean build \
+            -project CrabMusic.xcodeproj \
+            -scheme CrabMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Package Universal Sideload IPA & TrollStore IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/CrabMusic.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: CrabMusic.app not found!"
+            find build -maxdepth 5
+            exit 1
+          fi
+
+          mkdir -p dist
+
+          # 1. Universal Unsigned IPA (Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather / GBox)
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/CrabMusic.app
+          codesign --force --deep --sign - Payload/CrabMusic.app || true
+          zip -qry dist/CrabMusic-v2.0.0-Crabking.ipa Payload
+
+          # 2. TrollStore Pseudo-Signed IPA / TIPA
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/CrabMusic.app
+          ldid -Sentitlements.plist Payload/CrabMusic.app/CrabMusic
+          zip -qry dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa Payload
+          cp dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa dist/CrabMusic-v2.0.0-Crabking-TrollStore.tipa
+
+          ls -lh dist/
+
+      - name: Upload IPA Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrabMusic-IPA-Crabking
+          path: |
+            dist/CrabMusic-v2.0.0-Crabking.ipa
+            dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa
+            dist/CrabMusic-v2.0.0-Crabking-TrollStore.tipa
+          if-no-files-found: error
+
+      - name: Publish Automatic GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v2.0.0"
+          NOTES="### 👑 CrabMusic v2.0.0 — Chế tác bởi Crabking
+
+          Ứng dụng nghe nhạc iOS hiệu ứng **Liquid Glass** & **Nền động 60fps** cao cấp:
+          - **Liquid Glass Optical Engine**: Phản quang viền kính đa sắc theo cảm biến chuyển động con quay hồi chuyển (Gyroscope) & 3 cấp độ kính pha lê.
+          - **13 Thế Giới Nền Động 60fps**: Anime Girl (Góc Học Tập Lofi, Mưa Đêm Neon Tokyo, Hoàng Hôn Sakura, Trạm Không Gian Sao, Gió Biển), Lofi Chill, Mơ Mộng, Kịch Tính (tia chớp theo nhịp Bass) & hỗ trợ nhập Video MP4/MOV làm nền động riêng.
+          - **Phòng Thu DSP AVAudioEngine**: Equalizer 10 dải tần, Tự quay đĩa vòm **8D Không Gian**, Tốc độ & Pitch độc lập (**Slowed + Reverb**, **Nightcore**), Hòa âm 5 kênh môi trường (Mưa rơi, Đĩa than, Lửa trại, Sóng biển, Chuông gió).
+          - **Trình Phát Đĩa Than 360° & Karaoke LRC**: Kim gạt đĩa than vật lý, sóng nhạc tròn 64 dải FFT thời gian thực, thanh tua Waveform & lời bài hát Karaoke chạy theo nhạc.
+          - **Tách Nhạc M4A Từ Video, Nhập Tệp & Link TikTok**: Hỗ trợ phát nhạc nền, màn hình khóa iOS, Dynamic Island & AirPlay.
+          - **Đồng Hồ Màn Hình Chờ StandBy & Vũ Trụ Quỹ Đạo 3D**: Xoay hệ hành tinh 3D khám phá Gu nhạc, Tâm trạng, Hành trình & Tổng kết tháng.
+
+          #### 📲 Hướng dẫn chọn file tải về:
+          - **CrabMusic-v2.0.0-Crabking.ipa**: Cài qua **Sideloadly, AltStore, SideStore, ESign, Scarlet, Feather, GBox, LiveContainer**.
+          - **CrabMusic-v2.0.0-Crabking-TrollStore.ipa / .tipa**: Cài trực tiếp trên thiết bị có **TrollStore / AppSync**."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --title "CrabMusic v2.0.0 · Liquid Glass Edition (by Crabking)" --notes "$NOTES"
+          else
+            gh release create "$TAG" dist/* \
+              --title "CrabMusic v2.0.0 · Liquid Glass Edition (by Crabking)" \
+              --notes "$NOTES"
+          fi
