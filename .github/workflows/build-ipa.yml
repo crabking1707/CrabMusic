@@ -14,19 +14,19 @@ permissions:
 jobs:
   build-ipa:
     name: Build & Package CrabMusic IPA (by Crabking)
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen & ldid
+      - name: Ensure XcodeGen Ready (Fast Direct Binary)
         run: |
           if ! command -v xcodegen &> /dev/null; then
-            brew install xcodegen
-          fi
-          if ! command -v ldid &> /dev/null; then
-            brew install ldid
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen_pkg
+            sudo cp -R /tmp/xcodegen_pkg/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+            sudo cp -R /tmp/xcodegen_pkg/xcodegen/share /usr/local/
           fi
           xcodegen --version
           xcodebuild -version
@@ -61,18 +61,18 @@ jobs:
 
           mkdir -p dist
 
-          # 1. Universal Unsigned IPA (Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather / GBox)
+          # 1. Universal Sideload IPA (Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather / GBox)
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/CrabMusic.app
-          codesign --force --deep --sign - Payload/CrabMusic.app || true
+          codesign --force --deep --sign - --timestamp=none Payload/CrabMusic.app
           zip -qry dist/CrabMusic-v2.0.0-Crabking.ipa Payload
 
-          # 2. TrollStore Pseudo-Signed IPA / TIPA
+          # 2. TrollStore Ad-Hoc Entitlements Signed IPA & TIPA
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/CrabMusic.app
-          ldid -Sentitlements.plist Payload/CrabMusic.app/CrabMusic
+          codesign --force --deep --sign - --entitlements entitlements.plist --timestamp=none Payload/CrabMusic.app
           zip -qry dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa Payload
           cp dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa dist/CrabMusic-v2.0.0-Crabking-TrollStore.tipa
 
