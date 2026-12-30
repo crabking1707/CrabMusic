@@ -1,118 +1,141 @@
-name: Build CrabMusic iOS IPA
+name: Build Subaru iOS IPA (by Crabking)
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: [ "main", "master" ]
+    tags: [ "v*" ]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Chọn máy chủ macOS biên dịch"
+        required: true
+        default: "macos-15-intel"
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-latest
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-subaru-crabking-ipa
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
-    name: Build & Package CrabMusic IPA (by Crabking)
-    runs-on: macos-latest
+    name: Build Subaru IPA (iOS 15.0+ iPhone 7 -> iPhone 11+)
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 25
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout Subaru Repository
         uses: actions/checkout@v4
 
-      - name: Ensure XcodeGen Ready (Fast Direct Binary)
+      - name: Install XcodeGen (Fast 2s Binary)
         run: |
-          if ! command -v xcodegen &> /dev/null; then
-            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
-            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen_pkg
-            sudo cp -R /tmp/xcodegen_pkg/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
-            sudo cp -R /tmp/xcodegen_pkg/xcodegen/share /usr/local/
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip \
+              && unzip -qo /tmp/xcodegen.zip -d /tmp/xg \
+              && sudo cp /tmp/xg/xcodegen/bin/xcodegen /usr/local/bin/xcodegen \
+              && sudo cp -r /tmp/xg/xcodegen/share/xcodegen /usr/local/share/xcodegen \
+              && chmod +x /usr/local/bin/xcodegen \
+              || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
           fi
           xcodegen --version
           xcodebuild -version
 
-      - name: Generate Xcode Project with XcodeGen
-        run: |
-          xcodegen generate
+      - name: Generate Subaru.xcodeproj
+        run: xcodegen generate
 
-      - name: Compile Release iOS App
+      - name: Build Subaru Release App (iOS 15.0+ arm64)
         run: |
-          xcodebuild clean build \
-            -project CrabMusic.xcodeproj \
-            -scheme CrabMusic \
+          xcodebuild \
+            -project Subaru.xcodeproj \
+            -scheme Subaru \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -derivedDataPath build \
+            -jobs $(sysctl -n hw.ncpu) \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="" \
-            COMPILER_INDEX_STORE_ENABLE=NO
+            build
 
-      - name: Package Universal Sideload IPA & TrollStore IPA
+      - name: Verify MinimumOSVersion 15.0 & Package Universal + TrollStore IPAs
         run: |
-          APP_PATH="build/Build/Products/Release-iphoneos/CrabMusic.app"
+          APP_PATH="build/Build/Products/Release-iphoneos/Subaru.app"
           if [ ! -d "$APP_PATH" ]; then
-            echo "Error: CrabMusic.app not found!"
+            echo "Error: Subaru.app not found!"
             find build -maxdepth 5
             exit 1
           fi
 
+          echo "MinimumOSVersion:"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
+          echo "Bundled MP4 Anime Videos inside Subaru.app:"
+          ls -lh "$APP_PATH"/*.mp4 || true
+
           mkdir -p dist
 
-          # 1. Universal Sideload IPA (Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather / GBox)
+          # 1. Universal IPA (iPhone 11 iOS 18.7.2 & iPhone 7 iOS 15.8.7 via Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather)
           rm -rf Payload
           mkdir -p Payload
-          cp -R "$APP_PATH" Payload/CrabMusic.app
-          codesign --force --deep --sign - --timestamp=none Payload/CrabMusic.app
-          zip -qry dist/CrabMusic-v2.0.0-Crabking.ipa Payload
+          cp -R "$APP_PATH" Payload/Subaru.app
+          codesign --force --deep --sign - --timestamp=none Payload/Subaru.app
+          zip -qry dist/Subaru-v2.5.0-Crabking.ipa Payload
 
-          # 2. TrollStore Ad-Hoc Entitlements Signed IPA & TIPA
+          # 2. TrollStore IPA & TIPA (Direct on-device install for iPhone 7 iOS 15.8.7 TrollStore 2!)
           rm -rf Payload
           mkdir -p Payload
-          cp -R "$APP_PATH" Payload/CrabMusic.app
-          codesign --force --deep --sign - --entitlements entitlements.plist --timestamp=none Payload/CrabMusic.app
-          zip -qry dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa Payload
-          cp dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa dist/CrabMusic-v2.0.0-Crabking-TrollStore.tipa
+          cp -R "$APP_PATH" Payload/Subaru.app
+          codesign --force --deep --sign - --entitlements entitlements.plist --timestamp=none Payload/Subaru.app
+          zip -qry dist/Subaru-v2.5.0-Crabking-TrollStore.ipa Payload
+          cp dist/Subaru-v2.5.0-Crabking-TrollStore.ipa dist/Subaru-v2.5.0-Crabking-TrollStore.tipa
 
           ls -lh dist/
 
-      - name: Upload IPA Build Artifacts
+      - name: Upload Subaru IPA Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: CrabMusic-IPA-Crabking
+          name: Subaru-IPA-by-Crabking
           path: |
-            dist/CrabMusic-v2.0.0-Crabking.ipa
-            dist/CrabMusic-v2.0.0-Crabking-TrollStore.ipa
-            dist/CrabMusic-v2.0.0-Crabking-TrollStore.tipa
+            dist/Subaru-v2.5.0-Crabking.ipa
+            dist/Subaru-v2.5.0-Crabking-TrollStore.ipa
+            dist/Subaru-v2.5.0-Crabking-TrollStore.tipa
           if-no-files-found: error
 
-      - name: Publish Automatic GitHub Release
+      - name: Publish GitHub Release (Subaru by Crabking)
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v2.0.0"
-          NOTES="### 👑 CrabMusic v2.0.0 — Chế tác bởi Crabking
+          TAG="v2.5.0"
+          NOTES="### 👑 Subaru v2.5.0 — Chế tác độc quyền bởi Crabking
 
-          Ứng dụng nghe nhạc iOS hiệu ứng **Liquid Glass** & **Nền động 60fps** cao cấp:
-          - **Liquid Glass Optical Engine**: Phản quang viền kính đa sắc theo cảm biến chuyển động con quay hồi chuyển (Gyroscope) & 3 cấp độ kính pha lê.
-          - **13 Thế Giới Nền Động 60fps**: Anime Girl (Góc Học Tập Lofi, Mưa Đêm Neon Tokyo, Hoàng Hôn Sakura, Trạm Không Gian Sao, Gió Biển), Lofi Chill, Mơ Mộng, Kịch Tính (tia chớp theo nhịp Bass) & hỗ trợ nhập Video MP4/MOV làm nền động riêng.
-          - **Phòng Thu DSP AVAudioEngine**: Equalizer 10 dải tần, Tự quay đĩa vòm **8D Không Gian**, Tốc độ & Pitch độc lập (**Slowed + Reverb**, **Nightcore**), Hòa âm 5 kênh môi trường (Mưa rơi, Đĩa than, Lửa trại, Sóng biển, Chuông gió).
-          - **Trình Phát Đĩa Than 360° & Karaoke LRC**: Kim gạt đĩa than vật lý, sóng nhạc tròn 64 dải FFT thời gian thực, thanh tua Waveform & lời bài hát Karaoke chạy theo nhạc.
-          - **Tách Nhạc M4A Từ Video, Nhập Tệp & Link TikTok**: Hỗ trợ phát nhạc nền, màn hình khóa iOS, Dynamic Island & AirPlay.
-          - **Đồng Hồ Màn Hình Chờ StandBy & Vũ Trụ Quỹ Đạo 3D**: Xoay hệ hành tinh 3D khám phá Gu nhạc, Tâm trạng, Hành trình & Tổng kết tháng.
+          Ứng dụng âm nhạc iOS kiến trúc **Holographic Prism Liquid Glass** mới hoàn toàn:
+          - **Tương Thích Hoàn Hảo**: Hỗ trợ gốc từ **iPhone 7 (iOS 15.8.7)** đến **iPhone 11 (iOS 18.7.2)** và iOS mới nhất (`MinimumOSVersion = 15.0`).
+          - **Tích Hợp Sẵn 5 Video Động Anime Girl `.MP4` Thực + 12 Thế Giới 4K/Shader**: Giải mã phần cứng H.264 mượt mà, đổi Video Anime 1 chạm ngay trên thanh tiêu đề & hỗ trợ tự thêm Video `.mp4` từ Thư viện ảnh.
+          - **Giao Diện Subaru Prism Hoàn Toàn Khác Biệt**: Bento bất đối xứng, Carousel 3D Cover-Flow, Dock lăng kính nổi 5 tab dưới đáy, Đảo Âm Thanh hiển thị trực tiếp **câu hát Karaoke đang phát**, và Sân Khấu Buồng Lái Pha Lê 4 chế độ.
+          - **Phòng Thu DSP AVAudioEngine Chuyên Biệt**: Equalizer 10 dải tần, Vòm xoay **8D Không Gian**, Tốc độ & Pitch độc lập (**Slowed + Reverb**, **Nightcore**), Hòa âm 5 kênh (Mưa đêm, Đĩa than, Lửa trại, Sóng biển, Chuông gió).
+          - **Tách Nhạc M4A Từ Video, Nhập MP3/WAV/FLAC/LRC & Tải Nhạc TikTok Offline**.
+          - **Đồng Hồ StandBy Ngang/Dọc & Thiên Hà 3D Crabking**.
 
-          #### 📲 Hướng dẫn chọn file tải về:
-          - **CrabMusic-v2.0.0-Crabking.ipa**: Cài qua **Sideloadly, AltStore, SideStore, ESign, Scarlet, Feather, GBox, LiveContainer**.
-          - **CrabMusic-v2.0.0-Crabking-TrollStore.ipa / .tipa**: Cài trực tiếp trên thiết bị có **TrollStore / AppSync**."
+          #### 📲 Chọn file cài đặt cho máy của bạn:
+          - **iPhone 11 (iOS 18.7.2)** *(Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather)*: Tải **`Subaru-v2.5.0-Crabking.ipa`**
+          - **iPhone 7 (iOS 15.8.7)** *(TrollStore 2 cài trực tiếp hoặc Sideloadly)*: Tải **`Subaru-v2.5.0-Crabking-TrollStore.tipa`** (hoặc `.ipa`)"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --title "CrabMusic v2.0.0 · Liquid Glass Edition (by Crabking)" --notes "$NOTES"
+            gh release edit "$TAG" --title "Subaru v2.5.0 · Liquid Glass Anime Edition (by Crabking)" --notes "$NOTES"
           else
             gh release create "$TAG" dist/* \
-              --title "CrabMusic v2.0.0 · Liquid Glass Edition (by Crabking)" \
+              --title "Subaru v2.5.0 · Liquid Glass Anime Edition (by Crabking)" \
               --notes "$NOTES"
           fi
