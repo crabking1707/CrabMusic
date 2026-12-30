@@ -117,25 +117,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v2.5.0"
-          NOTES="### 👑 Subaru v2.5.0 — Chế tác độc quyền bởi Crabking
+          cat << 'EOF' > /tmp/release_notes.md
+          ### 👑 Subaru v2.5.0 — Chế tác độc quyền bởi Crabking
 
           Ứng dụng âm nhạc iOS kiến trúc **Holographic Prism Liquid Glass** mới hoàn toàn:
-          - **Tương Thích Hoàn Hảo**: Hỗ trợ gốc từ **iPhone 7 (iOS 15.8.7)** đến **iPhone 11 (iOS 18.7.2)** và iOS mới nhất (`MinimumOSVersion = 15.0`).
-          - **Tích Hợp Sẵn 5 Video Động Anime Girl `.MP4` Thực + 12 Thế Giới 4K/Shader**: Giải mã phần cứng H.264 mượt mà, đổi Video Anime 1 chạm ngay trên thanh tiêu đề & hỗ trợ tự thêm Video `.mp4` từ Thư viện ảnh.
+          - **Tương Thích Hoàn Hảo**: Hỗ trợ gốc từ **iPhone 7 (iOS 15.8.7)** đến **iPhone 11 (iOS 18.7.2)** và iOS mới nhất (MinimumOSVersion = 15.0).
+          - **Tích Hợp Sẵn 5 Video Động Anime Girl MP4 Thực + 12 Thế Giới 4K/Shader**: Giải mã phần cứng H.264 mượt mà, đổi Video Anime 1 chạm ngay trên thanh tiêu đề & hỗ trợ tự thêm Video MP4 từ Thư viện ảnh.
           - **Giao Diện Subaru Prism Hoàn Toàn Khác Biệt**: Bento bất đối xứng, Carousel 3D Cover-Flow, Dock lăng kính nổi 5 tab dưới đáy, Đảo Âm Thanh hiển thị trực tiếp **câu hát Karaoke đang phát**, và Sân Khấu Buồng Lái Pha Lê 4 chế độ.
           - **Phòng Thu DSP AVAudioEngine Chuyên Biệt**: Equalizer 10 dải tần, Vòm xoay **8D Không Gian**, Tốc độ & Pitch độc lập (**Slowed + Reverb**, **Nightcore**), Hòa âm 5 kênh (Mưa đêm, Đĩa than, Lửa trại, Sóng biển, Chuông gió).
           - **Tách Nhạc M4A Từ Video, Nhập MP3/WAV/FLAC/LRC & Tải Nhạc TikTok Offline**.
           - **Đồng Hồ StandBy Ngang/Dọc & Thiên Hà 3D Crabking**.
 
           #### 📲 Chọn file cài đặt cho máy của bạn:
-          - **iPhone 11 (iOS 18.7.2)** *(Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather)*: Tải **`Subaru-v2.5.0-Crabking.ipa`**
-          - **iPhone 7 (iOS 15.8.7)** *(TrollStore 2 cài trực tiếp hoặc Sideloadly)*: Tải **`Subaru-v2.5.0-Crabking-TrollStore.tipa`** (hoặc `.ipa`)"
+          - **iPhone 11 (iOS 18.7.2)** *(Sideloadly / AltStore / SideStore / ESign / Scarlet / Feather)*: Tải **Subaru-v2.5.0-Crabking.ipa**
+          - **iPhone 7 (iOS 15.8.7)** *(TrollStore 2 cài trực tiếp hoặc Sideloadly)*: Tải **Subaru-v2.5.0-Crabking-TrollStore.tipa** (hoặc bản TrollStore .ipa)
+          EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --title "Subaru v2.5.0 · Liquid Glass Anime Edition (by Crabking)" --notes "$NOTES"
+            gh release edit "$TAG" --title "Subaru v2.5.0 · Liquid Glass Anime Edition (by Crabking)" --notes-file /tmp/release_notes.md
           else
             gh release create "$TAG" dist/* \
               --title "Subaru v2.5.0 · Liquid Glass Anime Edition (by Crabking)" \
-              --notes "$NOTES"
+              --notes-file /tmp/release_notes.md
           fi
