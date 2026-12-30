@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import AVFoundation
+import AVKit
 import MediaPlayer
 import Accelerate
 import UIKit
